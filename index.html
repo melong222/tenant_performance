@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Response Time Dashboard</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Hammer.js (for panning/zooming) -->
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
+    <!-- Chart.js Zoom Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    <!-- PapaParse for CSV Import -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <header>
+            <div class="header-content">
+                <h1>Screen Response Performance</h1>
+                <p>Live Performance Monitoring Dashboard</p>
+            </div>
+            <div class="header-actions">
+                <label for="csvFileInput" class="upload-btn" id="uploadBtn">
+                    📁 Import CSV
+                    <input type="file" id="csvFileInput" accept=".csv" style="display:none">
+                </label>
+                <span id="fileName" class="file-name"></span>
+            </div>
+        </header>
+
+        <main id="dashboardMain">
+            <div class="tabs-container">
+                <button class="tab-btn active" onclick="switchTab('response')">Response Time</button>
+                <button class="tab-btn" onclick="switchTab('usage')">Screen Usage</button>
+            </div>
+
+            <section class="filters-section">
+                <div class="filter-group">
+                    <label for="timeFrom">From:</label>
+                    <input type="datetime-local" id="timeFrom" class="filter-input">
+                </div>
+                <div class="filter-group">
+                    <label for="timeTo">To:</label>
+                    <input type="datetime-local" id="timeTo" class="filter-input">
+                </div>
+                <div class="filter-group">
+                    <label>View:</label>
+                    <div class="multi-select" id="viewSelectContainer">
+                        <div class="select-header" onclick="toggleDropdown('viewDropdown')">
+                            <span id="viewSelectLabel">All Views</span>
+                            <span class="dropdown-arrow">▼</span>
+                        </div>
+                        <div class="select-dropdown hidden" id="viewDropdown">
+                            <div class="dropdown-search-box">
+                                <input type="text" class="dropdown-search" placeholder="Search Views..." onkeyup="filterOptions('viewOptions', this.value)">
+                            </div>
+                            <div class="select-options" id="viewOptions">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label>User:</label>
+                    <div class="multi-select" id="userSelectContainer">
+                        <div class="select-header" onclick="toggleDropdown('userDropdown')">
+                            <span id="userSelectLabel">All Users</span>
+                            <span class="dropdown-arrow">▼</span>
+                        </div>
+                        <div class="select-dropdown hidden" id="userDropdown">
+                            <div class="dropdown-search-box">
+                                <input type="text" class="dropdown-search" placeholder="Search Users..." onkeyup="filterOptions('userOptions', this.value)">
+                            </div>
+                            <div class="select-options" id="userOptions">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="filter-group">
+                    <label for="minSeconds">Min Seconds:</label>
+                    <input type="number" id="minSeconds" class="filter-input" placeholder="e.g. 5" min="0" step="0.1" style="width: 100px;">
+                </div>
+                <div class="filter-group" style="align-self: flex-end;">
+                    <button class="reset-btn" onclick="resetFilters()">↺ Reset</button>
+                </div>
+            </section>
+
+            <!-- Response Time Tab Content -->
+            <div id="responseTabContent" class="tab-content active">
+                <section class="kpi-grid">
+                <div class="kpi-card">
+                    <h3>Total Sessions</h3>
+                    <p id="totalSessions" class="kpi-value">0</p>
+                    <span class="kpi-subtext">Aggregated screen loads</span>
+                </div>
+                <div class="kpi-card">
+                    <h3>Average Response</h3>
+                    <p id="avgResponse" class="kpi-value">0s</p>
+                    <span class="kpi-subtext">Across all views</span>
+                </div>
+                <div class="kpi-card">
+                    <h3>Slowest View</h3>
+                    <p id="slowestView" class="kpi-value">-</p>
+                    <span id="slowestViewTime" class="kpi-subtext">0s</span>
+                </div>
+                <div class="kpi-card">
+                    <h3>Fastest View</h3>
+                    <p id="fastestView" class="kpi-value">-</p>
+                    <span id="fastestViewTime" class="kpi-subtext">0s</span>
+                </div>
+            </section>
+
+            <section class="charts-grid">
+                <div class="chart-container span-2">
+                    <h2>Average Response Time by View</h2>
+                    <canvas id="avgResponseChart" style="cursor: pointer;"></canvas>
+                </div>
+                <div class="chart-container">
+                    <div class="chart-header-row">
+                        <h2>Slowest Sessions</h2>
+                        <div class="pagination-controls" id="slowestPagination">
+                            <button class="page-btn" id="slowestFirst" onclick="paginateSlowest('first')" title="First">⏮</button>
+                            <button class="page-btn" id="slowestPrev" onclick="paginateSlowest(-1)">◀</button>
+                            <span class="page-indicator" id="slowestPageInfo">1-5</span>
+                            <button class="page-btn" id="slowestNext" onclick="paginateSlowest(1)">▶</button>
+                            <button class="page-btn" id="slowestLast" onclick="paginateSlowest('last')" title="Last">⏭</button>
+                        </div>
+                    </div>
+                    <ul id="slowestSessionsList" class="session-list">
+                        <!-- Populated via JS -->
+                    </ul>
+                </div>
+                <div class="chart-container span-3">
+                    <div class="chart-header-row">
+                        <div style="display: flex; align-items: center; gap: 1rem;">
+                            <h2>Response Time Trend (Timeline)</h2>
+                            <label style="display: flex; align-items: center; gap: 0.25rem; font-size: 0.85rem; color: #f87171; cursor: pointer;">
+                                <input type="checkbox" id="toggleErrorScatter" checked onchange="toggleScatterPlot()"> Show Error Transactions
+                            </label>
+                        </div>
+                        <div class="toggle-group" id="responseTrendToggle">
+                            <button class="toggle-btn" data-mode="min" onclick="switchTrendMode('response', 'min')">Min</button>
+                            <button class="toggle-btn active" data-mode="hour" onclick="switchTrendMode('response', 'hour')">Hour</button>
+                            <button class="toggle-btn" data-mode="day" onclick="switchTrendMode('response', 'day')">Day</button>
+                        </div>
+                    </div>
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </section>
+            </div> <!-- End Response Time Tab Content -->
+
+            <!-- Screen Usage Tab Content -->
+            <div id="usageTabContent" class="tab-content hidden">
+                <section class="kpi-grid">
+                    <div class="kpi-card">
+                        <h3>Total Unique Users</h3>
+                        <p id="totalUsersKpi" class="kpi-value">0</p>
+                        <span class="kpi-subtext">Active users in period</span>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Total View Sessions</h3>
+                        <p id="totalUsageKpi" class="kpi-value">0</p>
+                        <span class="kpi-subtext">Screen load events</span>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Most Used View</h3>
+                        <p id="mostUsedViewKpi" class="kpi-value">-</p>
+                        <span id="mostUsedViewCountKpi" class="kpi-subtext">0 sessions</span>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Avg Sessions per User</h3>
+                        <p id="avgSessionsPerUserKpi" class="kpi-value">0</p>
+                        <span class="kpi-subtext">Across all active users</span>
+                    </div>
+                </section>
+
+                <section class="charts-grid">
+                    <div class="chart-container span-2">
+                        <h2>Top 10 Most Used Views</h2>
+                        <canvas id="usageBarChart"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <div class="chart-header-row">
+                            <h2>Active Users</h2>
+                            <div class="pagination-controls" id="usersPagination">
+                                <button class="page-btn" id="usersFirst" onclick="paginateUsers('first')" title="First">⏮</button>
+                                <button class="page-btn" id="usersPrev" onclick="paginateUsers(-1)">◀</button>
+                                <span class="page-indicator" id="usersPageInfo">1-10</span>
+                                <button class="page-btn" id="usersNext" onclick="paginateUsers(1)">▶</button>
+                                <button class="page-btn" id="usersLast" onclick="paginateUsers('last')" title="Last">⏭</button>
+                            </div>
+                        </div>
+                        <ul id="topUsersList" class="session-list">
+                            <!-- Populated via JS -->
+                        </ul>
+                    </div>
+                    <div class="chart-container span-3">
+                        <div class="chart-header-row">
+                            <h2>Screen Usage Trend</h2>
+                            <div class="toggle-group" id="usageTrendToggle">
+                                <button class="toggle-btn" data-mode="min" onclick="switchTrendMode('usage', 'min')">Min</button>
+                                <button class="toggle-btn active" data-mode="hour" onclick="switchTrendMode('usage', 'hour')">Hour</button>
+                                <button class="toggle-btn" data-mode="day" onclick="switchTrendMode('usage', 'day')">Day</button>
+                            </div>
+                        </div>
+                        <canvas id="usageTrendChart"></canvas>
+                    </div>
+                    <div class="chart-container span-3">
+                        <div class="chart-header-row">
+                            <h2>👥 Active Users Over Time</h2>
+                            <div class="toggle-group" id="userActivityToggle">
+                                <button class="toggle-btn" data-mode="min" onclick="switchUserActivityMode('min')">Min</button>
+                                <button class="toggle-btn active" data-mode="hour" onclick="switchUserActivityMode('hour')">Hour</button>
+                                <button class="toggle-btn" data-mode="day" onclick="switchUserActivityMode('day')">Day</button>
+                            </div>
+                        </div>
+                        <canvas id="userActivityChart"></canvas>
+                    </div>
+                </section>
+            </div> <!-- End Screen Usage Tab Content -->
+
+            <!-- Modal for View Details -->
+            <div id="detailsModal" class="modal hidden">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 id="detailsModalTitle">View Details</h2>
+                        <button class="close-btn" onclick="closeDetailsModal()">&times;</button>
+                    </div>
+                    <ul id="detailsModalList" class="session-list modal-list">
+                        <!-- Populated via JS -->
+                    </ul>
+                </div>
+            </div>
+        </main>
+        
+        <div id="loadingIndicator" class="hidden">
+            <div class="spinner"></div>
+            <p>Fetching data from server...</p>
+        </div>
+    </div>
+    <script src="app.js?v=3"></script>
+</body>
+</html>

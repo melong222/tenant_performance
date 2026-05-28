@@ -1,0 +1,6 @@
+@echo off
+echo Starting Dashboard Server...
+echo Please wait...
+start http://localhost:8080
+py -m http.server 8080
+pause

@@ -1,0 +1,25 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# DuckDB
+*.duckdb
+*.duckdb.wal
+
+# Exe
+*.exe
+
+# Temp
+temp/
+logs/
+
+# IDE
+.vscode/
+.idea/
